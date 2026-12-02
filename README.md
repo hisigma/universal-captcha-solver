@@ -1,89 +1,122 @@
-# 🧩 Universal Captcha Solver — hCaptcha, reCAPTCHA and ALTCHA over HTTP
+<div align="center">
 
-A self-hosted captcha service. Send it a URL, get back a token.
+# Universal Captcha Solver
 
-Runs as a local HTTP API so **any** client can use it — Playwright, Puppeteer, Selenium,
-a Python bot, a browser extension, `curl`. One process, one port, no cloud account, no
-per-solve billing.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/hisigma/universal-captcha-solver/main/assets/banner-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/hisigma/universal-captcha-solver/main/assets/banner.svg">
+  <img src="https://raw.githubusercontent.com/hisigma/universal-captcha-solver/main/assets/banner.svg" alt="Universal Captcha Solver — hCaptcha, reCAPTCHA and ALTCHA behind one local HTTP API">
+</picture>
 
-<p>
-<img alt="python" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white">
-<img alt="captcha" src="https://img.shields.io/badge/captcha-hCaptcha%20%7C%20reCAPTCHA%20%7C%20ALTCHA-6C5CE7">
-<img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
-<img alt="self hosted" src="https://img.shields.io/badge/self--hosted-local-brightgreen">
-</p>
+<br>
+<br>
+
+[![Types: hCaptcha, reCAPTCHA, ALTCHA](https://img.shields.io/badge/types-hCaptcha%20%C2%B7%20reCAPTCHA%20%C2%B7%20ALTCHA-6c5ce7?style=flat-square)](#captcha-types)
+[![API](https://img.shields.io/badge/API-POST%20%2Fsolve-auto-00a68f?style=flat-square)](#endpoints)
+[![Self-hosted](https://img.shields.io/badge/self--hosted-local%20%C2%B7%20no%20billing-4f6f9e?style=flat-square)](#run)
+[![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](requirements.txt)
+[![License: MIT](https://img.shields.io/badge/license-MIT-4c8c6a?style=flat-square)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/hisigma/universal-captcha-solver?style=flat-square&color=c1943a)](https://github.com/hisigma/universal-captcha-solver/stargazers)
+[![Last commit](https://img.shields.io/github/last-commit/hisigma/universal-captcha-solver?style=flat-square&color=4f6f9e)](https://github.com/hisigma/universal-captcha-solver/commits/main)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-b26a8a?style=flat-square)](https://github.com/hisigma/universal-captcha-solver/pulls)
+
+<br>
+
+**A captcha solving service that runs on your own machine.** One HTTP endpoint, three captcha families, no cloud account and no per-solve billing. Point your automation at it and get a token back.
+
+**[Jump to install →](#install)** · **[Read the API →](docs/API.md)** · **[How it works →](#how-it-works)**
+
+</div>
+
+---
+
+> **In one line**
+> `POST http://127.0.0.1:5050/solve-auto` with `{"url": "..."}` → `{"token": "P1_..."}`
+> Inject the token into the page field, submit, done.
+
+## Contents
+
+- [Why](#why)
+- [Captcha types](#captcha-types)
+- [Endpoints](#endpoints)
+- [Install](#install)
+- [Run](#run)
+- [Client examples](#client-examples)
+- [Configuration](#configuration)
+- [How it works](#how-it-works)
+- [Models](#models)
+- [Failure modes and expectations](#failure-modes-and-expectations)
+- [Project layout](#project-layout)
+- [Troubleshooting](#troubleshooting)
+- [FAQ](#faq)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Why
+
+Hosted captcha services charge per solve and add a network hop plus a third party between
+your script and the page. This is the opposite: a process on `127.0.0.1` that opens the
+page in a real stealth browser, solves the challenge with local vision models, and hands
+the token back over HTTP. Your IP, your data, your rate limit.
+
+It exists because scraping and form automation keep dying at the same wall, and the
+alternatives are either expensive, closed, or a brittle copy of someone's script.
 
 ## Captcha types
 
-| Type | How it is solved |
-|---|---|
-| **hCaptcha** | vision model (Impulse / YOLOv5) picking the tiles, plus audio fallback |
-| **reCAPTCHA v2** | vision-ai-recaptcha-solver with point-and-click on a trained YOLO model, plus audio fallback |
-| **ALTCHA** | proof-of-work solver |
-| **auto** | detects the captcha present on the page and routes it |
+| Type | Solved by | Status |
+|---|:---:|:---:|
+| **hCaptcha** | vision model picking the tiles (Impulse / YOLOv5), audio fallback | ✅ |
+| **reCAPTCHA v2** | vision point-and-click on a trained YOLO model, audio fallback | ✅ |
+| **ALTCHA** | proof-of-work solver | ✅ |
+| **Auto** | detects which one is on the page and routes it | ✅ |
+| reCAPTCHA v3 | score only, no challenge to solve | — |
+| Turnstile / DataDome / GeeTest | not implemented | — |
 
 ## Endpoints
 
-| Method | Route | Body |
-|---|---|---|
-| `POST` | `/solve` | `{ "url": "https://site.com/form" }` — hCaptcha |
-| `POST` | `/solve-auto` | `{ "url": ... }` — detects the type first |
-| `POST` | `/solve-recaptcha` | `{ "url": ..., "sitekey": ... }` |
-| `POST` | `/solve-vision` | `{ "url": ..., "sitekey": ... }` — reCAPTCHA via vision |
-| `POST` | `/solve-altcha` | `{ "url": ... }` |
-| `GET` | `/health` | service and dependency status |
-
-Response:
+| Method | Route | Body | Auth |
+|---|---|---|---|
+| `POST` | `/solve-auto` | `{ "url": "..." }` | key if configured |
+| `POST` | `/solve` | `{ "url": "..." }` — hCaptcha | key if configured |
+| `POST` | `/solve-recaptcha` | `{ "url": "...", "sitekey": "..." }` | key if configured |
+| `POST` | `/solve-vision` | `{ "url": "...", "sitekey": "..." }` | key if configured |
+| `POST` | `/solve-altcha` | `{ "url": "..." }` | key if configured |
+| `GET` | `/health` | — | always open |
 
 ```json
-{ "token": "P1_eyJ...", "status": "resolved", "elapsed_ms": 8231, "request_id": "2d9f..." }
+{ "token": "P1_eyJhbGciOi...", "status": "resolved", "elapsed_ms": 8231, "request_id": "2d9f..." }
 ```
 
-Clients inject `token` into the page field the site expects (`h-captcha-response`,
-`g-recaptcha-response`) and submit. Full request/response reference in
-[`docs/API.md`](docs/API.md).
-
-## Models (download first)
-
-The vision models are too large for GitHub, so they are hosted here:
-
-| File | Size | Download |
-|---|---|---|
-| `recaptcha_classification_57k.onnx` | 109 MB | [download](https://arescentral.duckdns.org/captcha-models/recaptcha_classification_57k.onnx) |
-| `yolo12x.pt` | 114 MB | [download](https://arescentral.duckdns.org/captcha-models/yolo12x.pt) |
-| `yolov5s.pt` | 15 MB | [download](https://arescentral.duckdns.org/captcha-models/yolov5s.pt) |
-
-Checksums: [SHA256SUMS.txt](https://arescentral.duckdns.org/captcha-models/SHA256SUMS.txt)
-
-Put them in a `models/` folder next to `captcha_solver.py`:
-
-```
-captcha_solver.py
-models/
-  ├── recaptcha_classification_57k.onnx
-  └── yolo12x.pt
-```
-
-Or point `YOLO_MODEL_PATH` at wherever you keep them.
+Full request/response contract, error codes and injection rules: **[docs/API.md](docs/API.md)**.
 
 ## Install
 
 Requires **Python 3.10+** and a Chrome/Chromium binary.
 
 ```bash
+git clone https://github.com/hisigma/universal-captcha-solver.git
+cd universal-captcha-solver
 pip install -r requirements.txt
 ```
 
-The three helper packages (`impulse`, `vision_ai_recaptcha_solver`,
-`recaptcha_domain_replicator`) are **vendored in `vendor/`** — nothing to install for
+The three solver packages (`impulse`, `vision_ai_recaptcha_solver`,
+`recaptcha_domain_replicator`) ship **inside `vendor/`** — nothing extra to install for
 them.
 
-Point it at your browser if it is not auto-detected:
+Download the models first — they are too large for GitHub:
 
 ```bash
-export SOLVER_CHROME=/usr/bin/google-chrome-stable
-export SOLVER_DRIVER=          # empty = undetected-chromedriver downloads it
+mkdir -p models && cd models
+curl -LO https://arescentral.duckdns.org/captcha-models/recaptcha_classification_57k.onnx
+curl -LO https://arescentral.duckdns.org/captcha-models/yolo12x.pt
+curl -LO https://arescentral.duckdns.org/captcha-models/yolov5s.pt
+curl -LO https://arescentral.duckdns.org/captcha-models/SHA256SUMS.txt
+sha256sum -c SHA256SUMS.txt
 ```
+
+No browser installed? `python -m playwright install chromium` or set `SOLVER_CHROME` to an
+existing binary.
 
 ## Run
 
@@ -95,36 +128,38 @@ python captcha_solver.py
  * captcha solver listening on 127.0.0.1:5050
 ```
 
-Then, from any client:
-
 ```bash
-curl -s -X POST http://127.0.0.1:5050/solve \
+curl -s -X POST http://127.0.0.1:5050/solve-auto \
   -H 'Content-Type: application/json' \
   -d '{"url":"https://example.com/form"}'
 ```
 
-It listens on loopback only — expose it behind a reverse proxy if you need remote access.
+It binds to loopback only. Behind a reverse proxy, protect it with `SOLVER_API_KEY`.
 
-## Client example (Python)
+## Client examples
+
+<table>
+<tr><td><b>Python</b></td><td><b>Node / Playwright</b></td></tr>
+<tr>
+<td>
 
 ```python
 import requests
 
-r = requests.post("http://127.0.0.1:5050/solve-auto", json={"url": url}, timeout=180)
+r = requests.post(
+    "http://127.0.0.1:5050/solve-auto",
+    json={"url": url}, timeout=180,
+)
 token = r.json()["token"]
 
-page.evaluate(
-    """(t) => {
-        const a = document.querySelector('[name="h-captcha-response"]');
-        if (a) { a.value = t; a.dispatchEvent(new Event('change', {bubbles: true})); }
-        const b = document.querySelector('[name="g-recaptcha-response"]');
-        if (b) { b.value = t; b.dispatchEvent(new Event('change', {bubbles: true})); }
-    }""",
-    token,
-)
+page.evaluate("""(t) => {
+  const a = document.querySelector('[name="h-captcha-response"]');
+  if (a) { a.value = t; a.dispatchEvent(new Event('change', {bubbles: true})); }
+}""", token)
 ```
 
-## Client example (Node / Playwright)
+</td>
+<td>
 
 ```js
 const r = await fetch("http://127.0.0.1:5050/solve-auto", {
@@ -133,58 +168,151 @@ const r = await fetch("http://127.0.0.1:5050/solve-auto", {
   body: JSON.stringify({ url: page.url() }),
 });
 const { token } = await r.json();
+
 await page.evaluate((t) => {
   const el = document.querySelector('[name="h-captcha-response"]');
   if (el) { el.value = t; el.dispatchEvent(new Event("change", { bubbles: true })); }
 }, token);
 ```
 
+</td>
+</tr>
+</table>
+
 ## Configuration
 
-All through environment variables — nothing hardcoded.
+Everything through environment variables. Nothing hardcoded, no config file required.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `SOLVER_PORT` | `5050` | listening port |
-| `SOLVER_CHROME` | auto-detect | path to the Chrome/Chromium binary |
-| `SOLVER_DRIVER` | empty | path to chromedriver; empty lets undetected-chromedriver fetch it |
-| `SOLVER_EXEC_TIMEOUT` | `120` | seconds allowed for one solve |
+| `SOLVER_CHROME` | auto-detect | Chrome/Chromium binary |
+| `SOLVER_DRIVER` | empty | chromedriver path; empty → undetected-chromedriver fetches it |
+| `SOLVER_EXEC_TIMEOUT` | `120` | seconds allowed per solve |
 | `SOLVER_CLEANUP_TIMEOUT` | `15` | seconds allowed for teardown |
 | `SOLVER_HEADLESS` | `true` on Linux | run the browser without a window |
 | `SOLVER_API_KEY` | empty | if set, clients must send `X-API-Key` |
-| `YOLO_MODEL_PATH` | `<repo>/models/yolo12x.pt` | detection model (any path) |
-| `PROJECT_DIR` | current directory | working directory used by the vendor libraries (models are read from `<repo>/models/`) |
-| `IMPULSE_SITE_PACKAGES` | — | extra site-packages folder for Impulse, if you install it instead of using `vendor/` |
+| `YOLO_MODEL_PATH` | `models/yolo12x.pt` | detection model |
+| `PROJECT_DIR` | current dir | working directory used by the vendored libraries |
 
-On a machine without a display, run it under `xvfb-run` or keep `SOLVER_HEADLESS=true`.
+Copy `.env.example` to `.env` and `run.sh` (or `run.bat` on Windows) loads it.
 
 ## How it works
 
-Each request spawns an isolated child process that opens the page in a real (stealth)
-Chrome, finds the captcha widget, solves it and returns the token. Process isolation is
-deliberate: a hung browser kills only its own job, never the service.
+```
+client ──POST {url}──► Flask service ──spawn──► child process
+                                                     │
+                          stealth Chrome opens the page
+                          widget located → challenge solved
+                          (vision model · audio fallback · PoW)
+                                                     │
+client ◄── {token} ──────── cleanup, exit code ◄──────┘
+```
+
+**Process isolation is the central design choice.** Every solve runs in its own child
+process. A hung browser, a driver crash or an infinite `WebDriverWait` kills only that
+job — the service keeps serving. The parent enforces two separate budgets (execution and
+cleanup) and terminates only that job's process tree, never another Chrome on the box.
 
 Safety built in:
 
-- URL validation against `file://`, SSRF, private and internal addresses
-- one solve at a time — returns `503` when busy instead of queueing silently
-- separate execution and cleanup budgets, so teardown always gets time
-- process-tree termination scoped to the job, never touching other Chrome instances
+- URL validation blocking `file://`, `data:`, SSRF, private/loopback/link-local/reserved addresses
+- one solve at a time — returns `503` when busy instead of queueing invisibly
+- `WebDriverWait` instead of fixed sleeps, so fast pages return fast
+- request id on every log line, stage of the failure and worker exit code recorded
 - tokens are never written to logs
+- optional constant-time API key check
 
-More detail: [`docs/API.md`](docs/API.md).
+More detail in **[docs/API.md](docs/API.md)**.
 
-## Limits and expectations
+## Models
 
-- **It is not 100% successful** — captchas change, and IP reputation matters a lot. A
-  clean residential IP solves far more than a datacenter one.
-- reCAPTCHA may still show an image challenge to the *page* after a correct token, if it
-  already scored the session as suspicious.
-- One solve takes seconds to a minute depending on the widget.
-- These models are heavy: first run loads ~250 MB into RAM. Give it 2 GB+.
+| File | Size | Purpose |
+|---|---|---|
+| `recaptcha_classification_57k.onnx` | 109 MB | reCAPTCHA tile classification |
+| `yolo12x.pt` | 114 MB | reCAPTCHA point-and-click detection |
+| `yolov5s.pt` | 15 MB | hCaptcha tile detection |
+
+They live in `models/` next to the script. Hosted downloads (GitHub rejects >100 MB
+files):
+
+- https://arescentral.duckdns.org/captcha-models/recaptcha_classification_57k.onnx
+- https://arescentral.duckdns.org/captcha-models/yolo12x.pt
+- https://arescentral.duckdns.org/captcha-models/yolov5s.pt
+- checksums: https://arescentral.duckdns.org/captcha-models/SHA256SUMS.txt
+
+Expect ~250 MB resident once loaded. Give the box 2 GB or more.
+
+## Failure modes and expectations
+
+This is a local solver, not an oracle. What to expect:
+
+- **IP reputation dominates.** A clean residential IP solves far more than a datacenter
+  one. If everything fails, suspect the IP before the code.
+- **reCAPTCHA can still challenge your page** after a valid token, if it already scored
+  the session low.
+- **Some sites are simply undefeatable locally** — Enterprise, Arkose, Kasada.
+- **One solve takes seconds to a minute.** Timeouts are normal, not a bug.
+- **The models are heavy**: first request pays the load cost.
+
+## Project layout
+
+```
+captcha_solver.py     the service (single file)
+docs/API.md           full HTTP reference
+vendor/               vendored solver packages (imported via sys.path)
+  impulse/                      hCaptcha vision solver
+  vision_ai_recaptcha_solver/   reCAPTCHA point-and-click solver
+  recaptcha_domain_replicator/  reCAPTCHA frame replicator
+models/               downloaded models (gitignored)
+run.sh · run.bat      launchers
+```
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `503 busy` | another solve is running — wait, or run two instances on different ports |
+| `400 url rejected` | private/loopback address — expose it publicly or use a hostname |
+| `504 timeout` | raise `SOLVER_EXEC_TIMEOUT`; slow pages and heavy widgets need more |
+| Chrome never opens | set `SOLVER_CHROME` explicitly; on a headless server keep `SOLVER_HEADLESS=true` and run under `xvfb-run` |
+| `ModuleNotFoundError: torch` | `pip install -r requirements.txt` was not run |
+| Solves suddenly stop working | IP blocked — rotate the connection or add a proxy |
+| `yolo12x.pt not found` | models not downloaded — see [Models](#models) |
+
+## FAQ
+
+**Do I need a GPU?** No. CPU inference works, just slower.
+
+**Can I run it in Docker?** Yes — it is a normal Python process; mount `models/` and a
+Chrome binary.
+
+**Does it work on Windows?** Yes, `run.bat` + `SOLVER_HEADLESS=false`.
+
+**Can several scripts share one instance?** Sequentially, yes. Concurrently, run one
+instance per port.
+
+**Why vendored packages?** They are not on PyPI in usable form; vendoring keeps the repo
+cloneable and runnable.
+
+**Does it work for Google Pay / payment forms?** Yes, that is what the vision path was
+tuned against.
+
+## Contributing
+
+New captcha backend, better prompts, faster inference, docs fixes — all welcome. Open an
+issue describing the target first for anything large, keep the single-file structure, and
+make sure `python -m unittest discover` still passes.
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+MIT — see [LICENSE](LICENSE). Vendored packages keep their own licenses inside `vendor/`.
 
-Vendored solver packages keep their own licenses — see `vendor/*/` inside the tree.
+<div align="center">
+<br>
+
+If this saved you a captcha-shaped headache, a ⭐ helps other people find it.
+
+[![Star History Chart](https://api.star-history.com/svg?repos=hisigma/universal-captcha-solver&type=Date)](https://star-history.com/#hisigma/universal-captcha-solver&Date)
+
+</div>

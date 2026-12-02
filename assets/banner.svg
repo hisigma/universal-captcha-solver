@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-label="Universal Captcha Solver — hCaptcha, reCAPTCHA and ALTCHA over a self-hosted HTTP API">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1020"/>
+      <stop offset="55%" stop-color="#151b3b"/>
+      <stop offset="100%" stop-color="#241b4d"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6c5ce7"/>
+      <stop offset="50%" stop-color="#00d1b2"/>
+      <stop offset="100%" stop-color="#ffb86c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#6c5ce7" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#6c5ce7" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#8f9bd4" stroke-opacity="0.10" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="320" fill="url(#bg)"/>
+  <rect width="1200" height="320" fill="url(#grid)"/>
+  <circle cx="1010" cy="70" r="220" fill="url(#glow)"/>
+  <circle cx="120" cy="290" r="180" fill="url(#glow)" opacity="0.5"/>
+
+  <!-- tiles/puzzle motif -->
+  <g opacity="0.85">
+    <rect x="905" y="96" width="86" height="86" rx="16" fill="none" stroke="url(#accent)" stroke-width="3"/>
+    <rect x="1005" y="96" width="86" height="86" rx="16" fill="none" stroke="url(#accent)" stroke-width="3" opacity="0.65"/>
+    <rect x="905" y="196" width="86" height="86" rx="16" fill="none" stroke="url(#accent)" stroke-width="3" opacity="0.65"/>
+    <path d="M1005 196h86v86h-86z" rx="16" fill="url(#accent)" opacity="0.22"/>
+    <path d="M1048 196v86M1005 196h86" stroke="url(#accent)" stroke-width="3" opacity="0.8"/>
+  </g>
+
+  <g font-family="'Segoe UI', Inter, system-ui, sans-serif">
+    <text x="72" y="122" fill="#00d1b2" font-size="15" letter-spacing="6" font-weight="700">SELF-HOSTED · LOCAL API · MIT</text>
+
+    <text x="70" y="196" fill="#f4f6ff" font-size="58" font-weight="800" letter-spacing="-1">
+      Universal Captcha
+      <tspan fill="url(#accent)">Solver</tspan>
+    </text>
+
+    <text x="72" y="242" fill="#a9b3d6" font-size="21" font-weight="400">
+      hCaptcha · reCAPTCHA · ALTCHA — POST a URL, get a token.
+    </text>
+
+    <g transform="translate(72,268)">
+      <rect width="196" height="30" rx="15" fill="#6c5ce7" opacity="0.18" stroke="#6c5ce7" stroke-opacity="0.5"/>
+      <text x="98" y="20" fill="#cfc9ff" font-size="13" font-family="ui-monospace, Consolas, monospace" text-anchor="middle">POST /solve-auto</text>
+    </g>
+    <g transform="translate(284,268)">
+      <rect width="230" height="30" rx="15" fill="#00d1b2" opacity="0.14" stroke="#00d1b2" stroke-opacity="0.45"/>
+      <text x="115" y="20" fill="#9ff0e2" font-size="13" font-family="ui-monospace, Consolas, monospace" text-anchor="middle">→ { "token": "P1_..." }</text>
+    </g>
+  </g>
+</svg>
