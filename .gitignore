@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+
+# modelos (baixe pelos links do README)
+models/
+*.pt
+*.onnx
+
+# perfis temporarios do navegador
+captcha_solver_*/
+*.log
+tokens*.json
+
+# editores / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
