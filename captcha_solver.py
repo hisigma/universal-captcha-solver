@@ -76,13 +76,30 @@ LOG = logging.getLogger("captcha_service")
 # Detecta o Chrome no Linux sem exigir variáveis de ambiente, mantendo o
 # caminho atual do Windows como fallback. ChromeDriver pode ser auto-detectado
 # pelo undetected-chromedriver quando SOLVER_DRIVER estiver vazio.
+def _playwright_chrome_candidates():
+    """Chrome instalado pelo Playwright no perfil do usuario, sem caminho fixo."""
+    raizes = [os.getenv("LOCALAPPDATA"), str(Path.home() / "AppData" / "Local"), str(Path.home() / ".cache")]
+    achados = []
+    for raiz in filter(None, raizes):
+        base = Path(raiz) / "ms-playwright"
+        if not base.is_dir():
+            continue
+        for pasta in sorted(base.glob("chromium-*"), reverse=True):
+            for exe in ("chrome-win64/chrome.exe", "chrome-linux64/chrome", "chrome-linux/chrome"):
+                candidato = pasta / exe
+                if candidato.is_file():
+                    achados.append(str(candidato))
+    return achados
+
+
 _CHROME_CANDIDATES = [
     os.getenv("SOLVER_CHROME"),
     str(Path(__file__).resolve().parent / "chrome-linux.sh"),
     "/usr/bin/google-chrome-stable",
     "/usr/bin/chromium",
     "/usr/bin/chromium-browser",
-    r"C:\Users\Malvadão\AppData\Local\ms-playwright\chromium-1255\chrome-win64\chrome.exe",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    *_playwright_chrome_candidates(),
 ]
 CHROME = next((p for p in _CHROME_CANDIDATES if p and Path(p).is_file()), os.getenv("SOLVER_CHROME", "/usr/bin/google-chrome-stable"))
 DRIVER = os.getenv("SOLVER_DRIVER", "")
