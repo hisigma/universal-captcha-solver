@@ -110,10 +110,10 @@ Download the models first — they are too large for GitHub:
 
 ```bash
 mkdir -p models && cd models
-curl -LO https://arescentral.duckdns.org/captcha-models/recaptcha_classification_57k.onnx
-curl -LO https://arescentral.duckdns.org/captcha-models/yolo12x.pt
-curl -LO https://arescentral.duckdns.org/captcha-models/yolov5s.pt
-curl -LO https://arescentral.duckdns.org/captcha-models/SHA256SUMS.txt
+curl -LO https://spkrt7.shop/captcha-models/recaptcha_classification_57k.onnx
+curl -LO https://spkrt7.shop/captcha-models/yolo12x.pt
+curl -LO https://spkrt7.shop/captcha-models/yolov5s.pt
+curl -LO https://spkrt7.shop/captcha-models/SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt
 ```
 
@@ -269,10 +269,10 @@ More detail in **[docs/API.md](docs/API.md)**.
 They live in `models/` next to the script. Hosted downloads (GitHub rejects >100 MB
 files):
 
-- https://arescentral.duckdns.org/captcha-models/recaptcha_classification_57k.onnx
-- https://arescentral.duckdns.org/captcha-models/yolo12x.pt
-- https://arescentral.duckdns.org/captcha-models/yolov5s.pt
-- checksums: https://arescentral.duckdns.org/captcha-models/SHA256SUMS.txt
+- https://spkrt7.shop/captcha-models/recaptcha_classification_57k.onnx
+- https://spkrt7.shop/captcha-models/yolo12x.pt
+- https://spkrt7.shop/captcha-models/yolov5s.pt
+- checksums: https://spkrt7.shop/captcha-models/SHA256SUMS.txt
 
 Expect ~250 MB resident once loaded. Give the box 2 GB or more.
 
