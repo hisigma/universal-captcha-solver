@@ -1,0 +1,13 @@
+{
+  "name": "cloudflare-solver-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cloudflare Managed Challenge solver worker: real browser (Edge/Chrome) + Win32 click, exposed over local HTTP.",
+  "main": "cloudflare_service.cjs",
+  "scripts": {
+    "start": "node cloudflare_service.cjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

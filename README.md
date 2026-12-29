@@ -5,13 +5,13 @@
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/hisigma/universal-captcha-solver/main/assets/banner-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/hisigma/universal-captcha-solver/main/assets/banner.svg">
-  <img src="https://raw.githubusercontent.com/hisigma/universal-captcha-solver/main/assets/banner.svg" alt="Universal Captcha Solver — hCaptcha, reCAPTCHA and ALTCHA behind one local HTTP API">
+  <img src="https://raw.githubusercontent.com/hisigma/universal-captcha-solver/main/assets/banner.svg" alt="Universal Captcha Solver — hCaptcha, reCAPTCHA, ALTCHA and Cloudflare behind one local HTTP API">
 </picture>
 
 <br>
 <br>
 
-[![Types: hCaptcha, reCAPTCHA, ALTCHA](https://img.shields.io/badge/types-hCaptcha%20%C2%B7%20reCAPTCHA%20%C2%B7%20ALTCHA-6c5ce7?style=flat-square)](#captcha-types)
+[![Types: hCaptcha, reCAPTCHA, ALTCHA, Cloudflare](https://img.shields.io/badge/types-hCaptcha%20%C2%B7%20reCAPTCHA%20%C2%B7%20ALTCHA%20%C2%B7%20Cloudflare-6c5ce7?style=flat-square)](#captcha-types)
 [![API](https://img.shields.io/badge/API-POST%20%2Fsolve-auto-00a68f?style=flat-square)](#endpoints)
 [![Self-hosted](https://img.shields.io/badge/self--hosted-local%20%C2%B7%20no%20billing-4f6f9e?style=flat-square)](#run)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](requirements.txt)
@@ -22,7 +22,7 @@
 
 <br>
 
-**A captcha solving service that runs on your own machine.** One HTTP endpoint, three captcha families, no cloud account and no per-solve billing. Point your automation at it and get a token back.
+**A captcha solving service that runs on your own machine.** One HTTP endpoint, four captcha families, no cloud account and no per-solve billing. Point your automation at it and get a token back.
 
 **[Jump to install →](#install)** · **[Read the API →](docs/API.md)** · **[How it works →](#how-it-works)**
 
@@ -69,9 +69,10 @@ alternatives are either expensive, closed, or a brittle copy of someone's script
 | **hCaptcha** | vision model picking the tiles (Impulse / YOLOv5), audio fallback | ✅ |
 | **reCAPTCHA v2** | vision point-and-click on a trained YOLO model, audio fallback | ✅ |
 | **ALTCHA** | proof-of-work solver | ✅ |
+| **Cloudflare** | Managed Challenge / Turnstile: real Edge/Chrome + real Win32 click (`cloudflare_solver/`, Windows worker) → `cf_clearance` | ✅ |
 | **Auto** | detects which one is on the page and routes it | ✅ |
 | reCAPTCHA v3 | score only, no challenge to solve | — |
-| Turnstile / DataDome / GeeTest | not implemented | — |
+| DataDome / GeeTest | not implemented | — |
 
 ## Endpoints
 
@@ -82,6 +83,7 @@ alternatives are either expensive, closed, or a brittle copy of someone's script
 | `POST` | `/solve-recaptcha` | `{ "url": "...", "sitekey": "..." }` | key if configured |
 | `POST` | `/solve-vision` | `{ "url": "...", "sitekey": "..." }` | key if configured |
 | `POST` | `/solve-altcha` | `{ "url": "..." }` | key if configured |
+| `POST` | `/solve-cloudflare` | `{ "url": "..." }` — delegates to the Windows worker | key if configured |
 | `GET` | `/health` | — | always open |
 
 ```json
@@ -135,6 +137,36 @@ curl -s -X POST http://127.0.0.1:5050/solve-auto \
 ```
 
 It binds to loopback only. Behind a reverse proxy, protect it with `SOLVER_API_KEY`.
+
+## Cloudflare solver (Windows worker)
+
+Cloudflare Managed Challenge / Turnstile is solved by a dedicated worker in
+`cloudflare_solver/`, because it needs what only a real desktop browser on a residential
+IP provides: an offscreen Edge/Chrome window driven over CDP and a **real Win32 click**
+(`SetCursorPos` + `mouse_event`) on the checkbox, which clears the challenge and returns a
+fresh `cf_clearance` cookie. Datacenter/VPS IPs usually loop the challenge even with a real
+browser, so the worker runs on Windows and the main service proxies to it.
+
+The worker is optional — hCaptcha, reCAPTCHA and ALTCHA keep working without it.
+
+```bat
+cd cloudflare_solver
+npm install
+node cloudflare_service.cjs
+```
+
+It listens on `127.0.0.1:8155`. Then call the main service:
+
+```bash
+curl -s -X POST http://127.0.0.1:5050/solve-cloudflare \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/protected-page"}'
+```
+
+The response carries `cookies` (including `cf_clearance`) and the matching `user_agent`
+to reuse in your follow-up requests. The browser stays offscreen (`-2400,0`), moves to
+`(0,0)` only for the click, and returns focus to your previous window immediately after.
+Full worker API and environment variables: **[cloudflare_solver/README.md](cloudflare_solver/README.md)**.
 
 ## Client examples
 
@@ -194,6 +226,7 @@ Everything through environment variables. Nothing hardcoded, no config file requ
 | `SOLVER_API_KEY` | empty | if set, clients must send `X-API-Key` |
 | `YOLO_MODEL_PATH` | `models/yolo12x.pt` | detection model |
 | `PROJECT_DIR` | current dir | working directory used by the vendored libraries |
+| `CLOUDFLARE_SVC` | `http://127.0.0.1:8155` | URL of the Cloudflare worker (`cloudflare_solver/cloudflare_service.cjs`) |
 
 Copy `.env.example` to `.env` and `run.sh` (or `run.bat` on Windows) loads it.
 
@@ -259,6 +292,7 @@ This is a local solver, not an oracle. What to expect:
 
 ```
 captcha_solver.py     the service (single file)
+cloudflare_solver/    Cloudflare worker (Node + Edge/Chrome + Win32 click, Windows)
 docs/API.md           full HTTP reference
 vendor/               vendored solver packages (imported via sys.path)
   impulse/                      hCaptcha vision solver
@@ -279,6 +313,8 @@ run.sh · run.bat      launchers
 | `ModuleNotFoundError: torch` | `pip install -r requirements.txt` was not run |
 | Solves suddenly stop working | IP blocked — rotate the connection or add a proxy |
 | `yolo12x.pt not found` | models not downloaded — see [Models](#models) |
+| `503 Cloudflare worker offline` | start `cloudflare_solver/cloudflare_service.cjs` on the Windows box, or point `CLOUDFLARE_SVC` at it |
+| Cloudflare challenge loops forever | datacenter/VPS IP — run the worker on a residential connection; adjust `CLOUDFLARE_CLICK_POINTS` if the layout differs |
 
 ## FAQ
 
@@ -297,6 +333,11 @@ cloneable and runnable.
 
 **Does it work for Google Pay / payment forms?** Yes, that is what the vision path was
 tuned against.
+
+**Does Cloudflare work on a headless Linux server?** No — the Managed Challenge needs a
+real desktop browser and a real click on a residential IP. Run the `cloudflare_solver/`
+worker on a Windows machine (it can be behind an SSH tunnel) and set `CLOUDFLARE_SVC` to
+its URL; the main Python service can stay wherever it is.
 
 ## Contributing
 

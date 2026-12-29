@@ -55,13 +55,47 @@ Solves an ALTCHA proof-of-work challenge.
 { "url": "https://example.com/form" }
 ```
 
+## POST /solve-cloudflare
+
+Solves a **Cloudflare Managed Challenge / Turnstile** by delegating to the Windows worker in
+`cloudflare_solver/` (set `CLOUDFLARE_SVC`, default `http://127.0.0.1:8155`).
+
+```json
+{ "url": "https://example.com/protected-page", "timeout_ms": 90000 }
+```
+
+`timeout_ms` is optional (5000–180000). The worker opens the page in a real offscreen
+Edge/Chrome, performs a real Win32 click on the challenge checkbox, and returns the
+cookies (including `cf_clearance`) and the matching `user_agent`.
+
+```json
+{
+  "ok": true,
+  "status": "resolved",
+  "captcha_type": "cloudflare",
+  "challenge_detected": true,
+  "solved": true,
+  "url": "https://example.com/protected-page",
+  "user_agent": "Mozilla/5.0 ...",
+  "cf_clearance": { "name": "cf_clearance", "value": "...", "domain": ".example.com", "expires": 1830104715 },
+  "cookies": [ ... ],
+  "clicks": 2,
+  "request_id": "2d9f4c1e-...",
+  "elapsed_ms": 14530
+}
+```
+
+`solved: false` (with `ok: true`) means the page opened without a challenge. `503
+unavailable` means the worker is not running/reachable. `cf_clearance` is bound to the
+exiting IP + User-Agent; send both back with your requests.
+
 ## GET /health
 
 No auth. Reports whether the service is up and whether the dependencies and the models
 are present.
 
 ```json
-{ "status": "ok", "dependencies": { "impulse": true, "vision": true, "altcha": true } }
+{ "status": "ok", "dependencies": { "impulse": true, "vision": true, "altcha": true }, "solvers": ["hcaptcha", "recaptcha", "altcha", "cloudflare"] }
 ```
 
 `503` when a required dependency is missing or the worker is not ready.

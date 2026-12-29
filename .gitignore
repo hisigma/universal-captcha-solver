@@ -10,6 +10,8 @@ models/
 
 # perfis temporarios do navegador
 captcha_solver_*/
+cloudflare_solver/node_modules/
+cloudflare_solver/cloudflare_profile/
 *.log
 tokens*.json
 

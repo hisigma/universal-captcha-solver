@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Universal Captcha Solver HTTP service — hCaptcha, reCAPTCHA and ALTCHA.
+Universal Captcha Solver HTTP service — hCaptcha, reCAPTCHA, ALTCHA and Cloudflare.
 
 A self-hosted HTTP API that returns a captcha token for a URL. Any client can call it:
 a Playwright/Puppeteer script, a Python bot, a browser extension, curl.
@@ -9,6 +9,7 @@ Solve strategies included:
   - hCaptcha   -> Impulse (Vision AI / YOLOv5) and audio fallback
   - reCAPTCHA  -> vision-ai-recaptcha-solver (point & click, YOLO) and audio fallback
   - ALTCHA     -> proof-of-work solver
+  - Cloudflare -> Managed Challenge / Turnstile via the Windows worker in cloudflare_solver/
 
 Design notes:
 - Process isolation (multiprocessing): each solve runs in a child process, so a hung
@@ -31,6 +32,7 @@ Endpoints:
   POST /solve-recaptcha  reCAPTCHA specific
   POST /solve-vision     reCAPTCHA via Vision AI (point & click)
   POST /solve-altcha     ALTCHA proof-of-work
+  POST /solve-cloudflare Cloudflare Managed Challenge (delegates to the Windows worker)
   GET  /health           service status and dependency check
 
 Install:
@@ -104,6 +106,8 @@ _CHROME_CANDIDATES = [
 CHROME = next((p for p in _CHROME_CANDIDATES if p and Path(p).is_file()), os.getenv("SOLVER_CHROME", "/usr/bin/google-chrome-stable"))
 DRIVER = os.getenv("SOLVER_DRIVER", "")
 RECAPTCHA_SVC = os.getenv("RECAPTCHA_SVC")
+# Worker dedicado do Cloudflare (cloudflare_solver/cloudflare_service.cjs no Windows).
+CLOUDFLARE_SVC = os.getenv("CLOUDFLARE_SVC", "http://127.0.0.1:8155")
 
 try:
     EXEC_TIMEOUT = float(os.getenv("SOLVER_EXEC_TIMEOUT", "120"))
@@ -2467,7 +2471,7 @@ def create_app(executor=_run_job, check=dependencies):
         Não testa inicialização do navegador (isso seria lento e falharia
         sem display em alguns ambientes)."""
         missing, optional = check()
-        solvers = ["hcaptcha", "recaptcha", "altcha"]
+        solvers = ["hcaptcha", "recaptcha", "altcha", "cloudflare"]
         if "whisper" in optional:
             solvers.remove("recaptcha")
         return jsonify(
@@ -2722,6 +2726,88 @@ def create_app(executor=_run_job, check=dependencies):
             return jsonify(**result, request_id=request_id, elapsed_ms=round((time.monotonic() - started) * 1000)), status
         except Exception:
             LOG.exception("Falha interna na resolucao ALTCHA [request_id=%s]", request_id)
+            return jsonify(status="failed", error="Falha interna do serviço", request_id=request_id), 500
+        finally:
+            gate.release()
+
+    @app.post("/solve-cloudflare")
+    def solve_cloudflare():
+        """Resolve Cloudflare Managed Challenge / Turnstile delegando ao worker local
+        cloudflare_solver/cloudflare_service.cjs (Windows, Edge/Chrome real + clique Win32).
+
+        Recebe { url, timeout_ms? } e devolve { status, cookies, cf_clearance, user_agent,
+        captcha_type, request_id, elapsed_ms }.
+        """
+        request_id = str(uuid.uuid4())[:8]
+        if not request.is_json:
+            return jsonify(error="Content-Type deve ser application/json", request_id=request_id), 415
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not _valid_url(data.get("url")):
+            return jsonify(
+                error="Envie um objeto JSON com URL HTTP/HTTPS válida",
+                request_id=request_id,
+            ), 400
+        if set(data) - {"url", "timeout_ms"}:
+            return jsonify(
+                error="Campos não suportados; somente url e timeout_ms são aceitos",
+                request_id=request_id,
+            ), 400
+        if "timeout_ms" in data and (
+            isinstance(data["timeout_ms"], bool) or not isinstance(data["timeout_ms"], (int, float))
+            or not 5000 <= data["timeout_ms"] <= 180000
+        ):
+            return jsonify(
+                error="timeout_ms deve ser um numero entre 5000 e 180000",
+                request_id=request_id,
+            ), 400
+        if not gate.acquire(blocking=False):
+            return jsonify(
+                status="busy",
+                error="Solver ocupado",
+                request_id=request_id,
+            ), 503, {"Retry-After": "5"}
+        started = time.monotonic()
+        base = (CLOUDFLARE_SVC or "").rstrip("/")
+        try:
+            corpo = {"url": data["url"]}
+            if "timeout_ms" in data:
+                corpo["timeout_ms"] = int(data["timeout_ms"])
+            resposta = requests.post(base + "/solve", json=corpo, timeout=EXEC_TIMEOUT + 15)
+            try:
+                payload = resposta.json()
+            except ValueError:
+                payload = {}
+            if resposta.status_code == 200 and isinstance(payload, dict) and payload.get("ok"):
+                result = payload
+                status = 200
+                LOG.info(
+                    "Cloudflare resolvido [request_id=%s solved=%s cf_clearance=%s]",
+                    request_id, result.get("solved", True), bool(result.get("cf_clearance")),
+                )
+            else:
+                result = {
+                    "ok": False,
+                    "status": "timeout" if resposta.status_code == 504 else "failed",
+                    "captcha_type": "cloudflare",
+                    "error": (payload or {}).get("error", "Cloudflare worker retornou %s" % resposta.status_code),
+                }
+                status = 504 if resposta.status_code == 504 else 502
+                LOG.info(
+                    "Cloudflare falhou [request_id=%s status=%s error=%s]",
+                    request_id, result["status"], result["error"],
+                )
+            return jsonify(**result, request_id=request_id, elapsed_ms=round((time.monotonic() - started) * 1000)), status
+        except requests.exceptions.RequestException as e:
+            LOG.info("Cloudflare worker indisponivel [request_id=%s]: %s", request_id, str(e)[:150])
+            return jsonify(
+                ok=False,
+                status="unavailable",
+                captcha_type="cloudflare",
+                error="Cloudflare worker offline; rode cloudflare_solver/cloudflare_service.cjs no Windows",
+                request_id=request_id,
+            ), 503
+        except Exception:
+            LOG.exception("Falha interna na resolucao Cloudflare [request_id=%s]", request_id)
             return jsonify(status="failed", error="Falha interna do serviço", request_id=request_id), 500
         finally:
             gate.release()
